@@ -73,8 +73,8 @@ extension ReplicaRefMut {
         __swift_bridge__$Replica$sync_gcp(ptr, { let rustString = bucket.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(credential_path) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { let rustString = encryption_secret.intoRustString(); rustString.isOwned = false; return rustString.ptr }())
     }
 
-    public func sync_aws<GenericIntoRustString: IntoRustString>(_ region: GenericIntoRustString, _ bucket: GenericIntoRustString, _ access_key_id: GenericIntoRustString, _ secret_access_key: GenericIntoRustString, _ encryption_secret: GenericIntoRustString) -> Bool {
-        __swift_bridge__$Replica$sync_aws(ptr, { let rustString = region.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = bucket.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = access_key_id.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = secret_access_key.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = encryption_secret.intoRustString(); rustString.isOwned = false; return rustString.ptr }())
+    public func sync_aws<GenericIntoRustString: IntoRustString>(_ region: Optional<GenericIntoRustString>, _ bucket: GenericIntoRustString, _ endpoint_url: Optional<GenericIntoRustString>, _ force_path_style: Bool, _ access_key_id: GenericIntoRustString, _ secret_access_key: GenericIntoRustString, _ encryption_secret: GenericIntoRustString) -> Bool {
+        __swift_bridge__$Replica$sync_aws(ptr, { if let rustString = optionalStringIntoRustString(region) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { let rustString = bucket.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(endpoint_url) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), force_path_style, { let rustString = access_key_id.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = secret_access_key.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = encryption_secret.intoRustString(); rustString.isOwned = false; return rustString.ptr }())
     }
 
     public func create_task<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString, _ description: GenericIntoRustString, _ due: Optional<GenericIntoRustString>, _ priority: Optional<GenericIntoRustString>, _ project: Optional<GenericIntoRustString>, _ tags: Optional<RustVec<Tag>>) -> Optional<Task> {
@@ -83,6 +83,26 @@ extension ReplicaRefMut {
 
     public func update_task<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString, _ description: GenericIntoRustString, _ due: Optional<GenericIntoRustString>, _ priority: Optional<GenericIntoRustString>, _ project: Optional<GenericIntoRustString>, _ status: GenericIntoRustString, _ annotations: Optional<RustVec<Annotation>>, _ tags: Optional<RustVec<Tag>>) -> Optional<Task> {
         { let val = __swift_bridge__$Replica$update_task(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = description.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(due) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(priority) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(project) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { let rustString = status.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let val = annotations { val.isOwned = false; return val.ptr } else { return nil } }(), { if let val = tags { val.isOwned = false; return val.ptr } else { return nil } }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
+    }
+
+    public func start_task<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString) -> Optional<Task> {
+        { let val = __swift_bridge__$Replica$start_task(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
+    }
+
+    public func stop_task<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString) -> Optional<Task> {
+        { let val = __swift_bridge__$Replica$stop_task(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
+    }
+
+    public func update_task_dates<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString, _ scheduled: Optional<GenericIntoRustString>, _ wait: Optional<GenericIntoRustString>, _ until: Optional<GenericIntoRustString>) -> Optional<Task> {
+        { let val = __swift_bridge__$Replica$update_task_dates(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { if let rustString = optionalStringIntoRustString(scheduled) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(wait) { rustString.isOwned = false; return rustString.ptr } else { return nil } }(), { if let rustString = optionalStringIntoRustString(until) { rustString.isOwned = false; return rustString.ptr } else { return nil } }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
+    }
+
+    public func add_task_annotation<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString, _ description: GenericIntoRustString, _ entry: GenericIntoRustString) -> Optional<Task> {
+        { let val = __swift_bridge__$Replica$add_task_annotation(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = description.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = entry.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
+    }
+
+    public func remove_task_annotation<GenericIntoRustString: IntoRustString>(_ uuid: GenericIntoRustString, _ entry: GenericIntoRustString) -> Optional<Task> {
+        { let val = __swift_bridge__$Replica$remove_task_annotation(ptr, { let rustString = uuid.intoRustString(); rustString.isOwned = false; return rustString.ptr }(), { let rustString = entry.intoRustString(); rustString.isOwned = false; return rustString.ptr }()); if val != nil { return Task(ptr: val!) } else { return nil } }()
     }
 }
 public class ReplicaRef {
@@ -442,6 +462,26 @@ extension TaskRef {
     public func get_recur() -> Optional<RustString> {
         { let val = __swift_bridge__$Task$get_recur(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
     }
+
+    public func get_start() -> Optional<RustString> {
+        { let val = __swift_bridge__$Task$get_start(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func get_scheduled() -> Optional<RustString> {
+        { let val = __swift_bridge__$Task$get_scheduled(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func get_until() -> Optional<RustString> {
+        { let val = __swift_bridge__$Task$get_until(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func get_wait() -> Optional<RustString> {
+        { let val = __swift_bridge__$Task$get_wait(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
+
+    public func get_modified() -> Optional<RustString> {
+        { let val = __swift_bridge__$Task$get_modified(ptr); if val != nil { return RustString(ptr: val!) } else { return nil } }()
+    }
 }
 extension Task: Vectorizable {
     public static func vecOfSelfNew() -> UnsafeMutableRawPointer {
@@ -521,6 +561,10 @@ public class AnnotationRef {
 extension AnnotationRef {
     public func get_description() -> RustString {
         RustString(ptr: __swift_bridge__$Annotation$get_description(ptr))
+    }
+
+    public func get_entry() -> RustString {
+        RustString(ptr: __swift_bridge__$Annotation$get_entry(ptr))
     }
 }
 extension Annotation: Vectorizable {
@@ -731,3 +775,6 @@ extension Uuid: Vectorizable {
         __swift_bridge__$Vec_Uuid$len(vecPtr)
     }
 }
+
+
+

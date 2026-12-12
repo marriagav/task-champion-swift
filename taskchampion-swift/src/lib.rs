@@ -82,6 +82,20 @@ mod ffi {
         ) -> Option<Task>;
         fn start_task(&mut self, uuid: String) -> Option<Task>;
         fn stop_task(&mut self, uuid: String) -> Option<Task>;
+        fn update_task_dates(
+            &mut self,
+            uuid: String,
+            scheduled: Option<String>,
+            wait: Option<String>,
+            until: Option<String>,
+        ) -> Option<Task>;
+        fn add_task_annotation(
+            &mut self,
+            uuid: String,
+            description: String,
+            entry: String,
+        ) -> Option<Task>;
+        fn remove_task_annotation(&mut self, uuid: String, entry: String) -> Option<Task>;
     }
 
     extern "Rust" {
@@ -119,6 +133,7 @@ mod ffi {
         fn get_start(&self) -> Option<String>;
         fn get_scheduled(&self) -> Option<String>;
         fn get_until(&self) -> Option<String>;
+        fn get_wait(&self) -> Option<String>;
         fn get_modified(&self) -> Option<String>;
     }
 
@@ -126,6 +141,7 @@ mod ffi {
         type Annotation;
 
         fn get_description(&self) -> String;
+        fn get_entry(&self) -> String;
         fn create_annotation(description: String, entry: String) -> Option<Annotation>;
     }
 
@@ -711,6 +727,79 @@ impl Replica {
             Some(Task(task))
         })
     }
+
+    /// Sets the scheduled, wait and until dates of a task. Each value is a Unix
+    /// timestamp in seconds; None removes the date. Only changed dates are written.
+    fn update_task_dates(
+        &mut self,
+        uuid: String,
+        scheduled: Option<String>,
+        wait: Option<String>,
+        until: Option<String>,
+    ) -> Option<Task> {
+        self.runtime.block_on(async {
+            let uuid = tc::Uuid::parse_str(&uuid).ok()?;
+            let mut task = self.inner.get_task(uuid).await.ok()??;
+            let mut ops = tc::Operations::new();
+
+            for (property, value) in [("scheduled", scheduled), ("wait", wait), ("until", until)] {
+                let value = match value {
+                    Some(v) => Some(v.parse::<i64>().ok()?.to_string()),
+                    None => None,
+                };
+                if task.get_value(property) != value.as_deref() {
+                    task.set_value(property, value, &mut ops).ok()?;
+                }
+            }
+
+            if !ops.is_empty() {
+                self.inner.commit_operations(ops).await.ok()?;
+            }
+            Some(Task(task))
+        })
+    }
+
+    /// Adds an annotation at the given entry time (Unix seconds). Annotations are
+    /// keyed by entry time, so if that second is in use the next free second is used.
+    fn add_task_annotation(
+        &mut self,
+        uuid: String,
+        description: String,
+        entry: String,
+    ) -> Option<Task> {
+        self.runtime.block_on(async {
+            let uuid = tc::Uuid::parse_str(&uuid).ok()?;
+            let mut task = self.inner.get_task(uuid).await.ok()??;
+            let mut secs = entry.parse::<i64>().ok()?;
+            while task.get_value(format!("annotation_{secs}")).is_some() {
+                secs += 1;
+            }
+            let mut ops = tc::Operations::new();
+            let annotation = tc::Annotation {
+                entry: tc::utc_timestamp(secs),
+                description,
+            };
+            task.add_annotation(annotation, &mut ops).ok()?;
+            self.inner.commit_operations(ops).await.ok()?;
+            Some(Task(task))
+        })
+    }
+
+    /// Removes the annotation with the given entry time (Unix seconds).
+    fn remove_task_annotation(&mut self, uuid: String, entry: String) -> Option<Task> {
+        self.runtime.block_on(async {
+            let uuid = tc::Uuid::parse_str(&uuid).ok()?;
+            let mut task = self.inner.get_task(uuid).await.ok()??;
+            let secs = entry.parse::<i64>().ok()?;
+            if task.get_value(format!("annotation_{secs}")).is_none() {
+                return Some(Task(task));
+            }
+            let mut ops = tc::Operations::new();
+            task.remove_annotation(tc::utc_timestamp(secs), &mut ops).ok()?;
+            self.inner.commit_operations(ops).await.ok()?;
+            Some(Task(task))
+        })
+    }
 }
 
 // OPERATION
@@ -846,6 +935,11 @@ impl Task {
         task_data.get("until").map(|s| s.to_string())
     }
 
+    fn get_wait(&self) -> Option<String> {
+        let task_data = self.0.clone().into_task_data();
+        task_data.get("wait").map(|s| s.to_string())
+    }
+
     fn get_modified(&self) -> Option<String> {
         let task_data = self.0.clone().into_task_data();
         task_data.get("modified").map(|s| s.to_string())
@@ -889,6 +983,11 @@ impl From<tc::Annotation> for Annotation {
 impl Annotation {
     fn get_description(&self) -> String {
         self.0.description.clone()
+    }
+
+    /// The entry time as Unix seconds.
+    fn get_entry(&self) -> String {
+        self.0.entry.timestamp().to_string()
     }
 }
 
@@ -941,6 +1040,146 @@ fn uuid_v4() -> Uuid {
 impl Uuid {
     fn to_string(&self) -> String {
         tc::Uuid::from_bytes(self.v).to_string()
+    }
+}
+
+#[cfg(test)]
+mod dates_and_annotations_tests {
+    use super::*;
+
+    const UUID: &str = "6f1a8c52-2f61-4d0e-9a64-0c3a3e0f9b11";
+
+    fn replica_with_task() -> Replica {
+        let mut r = new_replica_in_memory();
+        r.create_task(UUID.to_string(), "Insulation visit".to_string(), None, None, None, None)
+            .unwrap();
+        r
+    }
+
+    fn op_count(r: &mut Replica) -> usize {
+        r.runtime.block_on(r.inner.num_local_operations()).unwrap()
+    }
+
+    fn set_dates(r: &mut Replica, s: Option<&str>, w: Option<&str>, u: Option<&str>) -> Task {
+        r.update_task_dates(
+            UUID.to_string(),
+            s.map(str::to_string),
+            w.map(str::to_string),
+            u.map(str::to_string),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn update_task_dates_sets_each_date() {
+        let mut r = replica_with_task();
+        let task = set_dates(&mut r, Some("1794340000"), Some("1794336400"), Some("1794400000"));
+        assert_eq!(task.get_scheduled(), Some("1794340000".to_string()));
+        assert_eq!(task.get_wait(), Some("1794336400".to_string()));
+        assert_eq!(task.get_until(), Some("1794400000".to_string()));
+        let reread = r.get_task(UUID.to_string()).unwrap();
+        assert_eq!(reread.get_wait(), Some("1794336400".to_string()));
+    }
+
+    #[test]
+    fn update_task_dates_clears_dates() {
+        let mut r = replica_with_task();
+        set_dates(&mut r, Some("1794340000"), Some("1794336400"), Some("1794400000"));
+        let task = set_dates(&mut r, None, Some("1794336400"), None);
+        assert_eq!(task.get_scheduled(), None);
+        assert_eq!(task.get_wait(), Some("1794336400".to_string()));
+        assert_eq!(task.get_until(), None);
+    }
+
+    #[test]
+    fn update_task_dates_with_unchanged_values_records_nothing() {
+        let mut r = replica_with_task();
+        set_dates(&mut r, Some("1794340000"), None, None);
+        let before = op_count(&mut r);
+        set_dates(&mut r, Some("1794340000"), None, None);
+        assert_eq!(op_count(&mut r), before);
+    }
+
+    #[test]
+    fn update_task_dates_rejects_bad_timestamp() {
+        let mut r = replica_with_task();
+        let result = r.update_task_dates(UUID.to_string(), Some("soon".to_string()), None, None);
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn update_task_dates_does_not_touch_due() {
+        let mut r = new_replica_in_memory();
+        r.create_task(
+            UUID.to_string(),
+            "Insulation visit".to_string(),
+            Some("1794348000".to_string()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+        let task = set_dates(&mut r, None, Some("1794344400"), None);
+        assert_eq!(task.get_due(), Some("1794348000".to_string()));
+    }
+
+    #[test]
+    fn add_and_remove_annotation() {
+        let mut r = replica_with_task();
+        let task = r
+            .add_task_annotation(UUID.to_string(), "Quote received".to_string(), "1794340000".to_string())
+            .unwrap();
+        let annotations = task.get_annotations();
+        assert_eq!(annotations.len(), 1);
+        assert_eq!(annotations[0].get_description(), "Quote received");
+        assert_eq!(annotations[0].get_entry(), "1794340000");
+
+        let task = r
+            .remove_task_annotation(UUID.to_string(), "1794340000".to_string())
+            .unwrap();
+        assert!(task.get_annotations().is_empty());
+    }
+
+    #[test]
+    fn add_annotation_in_same_second_does_not_overwrite() {
+        let mut r = replica_with_task();
+        r.add_task_annotation(UUID.to_string(), "first".to_string(), "1794340000".to_string())
+            .unwrap();
+        let task = r
+            .add_task_annotation(UUID.to_string(), "second".to_string(), "1794340000".to_string())
+            .unwrap();
+        let mut entries: Vec<(String, String)> = task
+            .get_annotations()
+            .iter()
+            .map(|a| (a.get_entry(), a.get_description()))
+            .collect();
+        entries.sort();
+        assert_eq!(
+            entries,
+            vec![
+                ("1794340000".to_string(), "first".to_string()),
+                ("1794340001".to_string(), "second".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn remove_missing_annotation_records_nothing() {
+        let mut r = replica_with_task();
+        let before = op_count(&mut r);
+        assert!(r
+            .remove_task_annotation(UUID.to_string(), "1794340000".to_string())
+            .is_some());
+        assert_eq!(op_count(&mut r), before);
+    }
+
+    #[test]
+    fn annotation_calls_on_unknown_task_return_none() {
+        let mut r = new_replica_in_memory();
+        assert!(r
+            .add_task_annotation(UUID.to_string(), "x".to_string(), "1".to_string())
+            .is_none());
+        assert!(r.update_task_dates(UUID.to_string(), None, None, None).is_none());
     }
 }
 
